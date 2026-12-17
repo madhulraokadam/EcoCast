@@ -79,3 +79,9 @@ configuration from `/api/v1/auth/config` at runtime. Existing Render runtime
 variables named `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` also work.
 Use the browser-safe publishable key. The existing backend Supabase credentials
 are separate.
+
+Hindi and Kannada briefings use a matching browser voice when available.
+Otherwise EcoCast loads [eSpeak NG compiled for WebAssembly](https://github.com/ianmarmour/espeak-ng.js/tree/v1.0.2)
+on demand to generate the audio in the browser. The synthesizer is distributed
+under GPL-3.0-or-later, with source in the linked project and
+[upstream eSpeak NG](https://github.com/espeak-ng/espeak-ng).

@@ -1,4 +1,5 @@
 const translations: Record<string, [string, string]> = {
+  'Preparing briefing audio…': ['सारांश की आवाज़ तैयार हो रही है…', 'ಸಾರಾಂಶದ ಧ್ವನಿ ಸಿದ್ಧವಾಗುತ್ತಿದೆ…'],
   'Confirm your email using the link Supabase sent, then sign in again.': ['Supabase से आए लिंक से ईमेल की पुष्टि करें, फिर साइन इन करें।', 'Supabase ಕಳುಹಿಸಿದ ಲಿಂಕ್ ಮೂಲಕ ಇಮೇಲ್ ದೃಢೀಕರಿಸಿ, ನಂತರ ಮತ್ತೆ ಸೈನ್ ಇನ್ ಮಾಡಿ.'],
   'The email or password is incorrect.': ['ईमेल या पासवर्ड गलत है।', 'ಇಮೇಲ್ ಅಥವಾ ಪಾಸ್‌ವರ್ಡ್ ತಪ್ಪಾಗಿದೆ.'],
   'Loading current weather…': ['वर्तमान मौसम लोड हो रहा है…', 'ಪ್ರಸ್ತುತ ಹವಾಮಾನ ಲೋಡ್ ಆಗುತ್ತಿದೆ…'],

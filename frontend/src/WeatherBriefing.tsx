@@ -2,6 +2,7 @@ import {useWeatherLanguage,weatherLanguages,type WeatherLanguage} from './weathe
 import {useEffect,useRef,useState,type CSSProperties} from 'react';
 import {CloudSun,ImagePlus,Play,Square} from 'lucide-react';
 import {weatherState} from './HourlyDetails';
+import {briefingPronunciation} from './briefingPronunciation';
 import type {Place,Weather} from './data';
 
 function forecastScript(place:Place,weather:Weather,preview:boolean,language:WeatherLanguage){
@@ -72,8 +73,10 @@ export function WeatherBriefing({place,weather,preview,pending}:{
   const [audioError,setAudioError]=useState(false);
   const [voiceNotice,setVoiceNotice]=useState('');
   const voice=useRef<SpeechSynthesisUtterance|null>(null);
+  const fallbackAudio=useRef<AudioContext|null>(null);
   const script=weather?forecastScript(place,weather,preview,language):'';
   const supported=typeof window.speechSynthesis!=='undefined'&&typeof window.SpeechSynthesisUtterance!=='undefined';
+  const canPlay=language==='en'?supported:supported||typeof AudioContext!=='undefined';
 
   useEffect(()=>{
     setPlaying(false);
@@ -84,6 +87,10 @@ export function WeatherBriefing({place,weather,preview,pending}:{
       if(voice.current){
         voice.current=null;
         window.speechSynthesis.cancel();
+      }
+      if(fallbackAudio.current){
+        void fallbackAudio.current.close();
+        fallbackAudio.current=null;
       }
     };
   },[script,supported]);
@@ -110,7 +117,7 @@ export function WeatherBriefing({place,weather,preview,pending}:{
   }
 
   function applyAvatar(value:string){
-    if(value!==avatar&&voice.current) stop();
+    if(value!==avatar&&(voice.current||fallbackAudio.current)) stop();
     setAvatar(value);
     setVoiceNotice('');
     setAvatarMessage('');
@@ -121,7 +128,7 @@ export function WeatherBriefing({place,weather,preview,pending}:{
 
   function resetAvatar(){
     selection.current+=1;
-    if(voice.current) stop();
+    if(voice.current||fallbackAudio.current) stop();
     setAvatar(null);
     setVoiceNotice('');
     setAvatarMessage('');
@@ -130,15 +137,54 @@ export function WeatherBriefing({place,weather,preview,pending}:{
   }
 
   function stop(){
-    voice.current=null;
-    window.speechSynthesis.cancel();
+    if(voice.current){
+      voice.current=null;
+      window.speechSynthesis.cancel();
+    }
+    if(fallbackAudio.current){
+      void fallbackAudio.current.close();
+      fallbackAudio.current=null;
+    }
     setPlaying(false);
+    setVoiceNotice('');
+  }
+
+  async function playOffline(rate:number){
+    if(language==='en'||typeof AudioContext==='undefined'){
+      setVoiceNotice('No compatible voice is available in this browser.');
+      return;
+    }
+    const context=new AudioContext();
+    fallbackAudio.current=context;
+    setPlaying(true);
+    setVoiceNotice('Preparing briefing audio…');
+    const variants:Record<string,string>={arjun:'+m2',milo:'+f2',nia:'+f3',leo:'+m3'};
+    try{
+      await context.resume();
+      const {createBriefingAudio}=await import('./briefingAudio');
+      const buffer=await createBriefingAudio(context,briefingPronunciation(script,language,place.name),language,variants[preset?.id??'arjun'],rate);
+      if(fallbackAudio.current!==context) return;
+      const source=context.createBufferSource();
+      source.buffer=buffer;
+      source.connect(context.destination);
+      source.onended=()=>{if(fallbackAudio.current===context) stop();};
+      setVoiceNotice('');
+      source.start();
+    }catch{
+      if(fallbackAudio.current===context){
+        stop();
+        setAudioError(true);
+      }
+    }
   }
 
   function play(rate:number){
-    if(!supported||!script) return;
+    if(!canPlay||!script) return;
     setAudioError(false);
-    const utterance=new SpeechSynthesisUtterance(script);
+    if(!supported){
+      void playOffline(rate);
+      return;
+    }
     const locale=language==='en'?(preset?.locale??(place.countryCode==='IN'?'en-IN':'en')):language+'-IN';
     const voices=window.speechSynthesis.getVoices().filter(item=>item.lang.toLowerCase().split(/[-_]/)[0]===language);
     const maleVoice=/\b(?:Ravi|Ryan|David|Mark|Guy|George|Daniel|Arthur|Alex|Aaron|Fred|Male)\b/i;
@@ -150,15 +196,21 @@ export function WeatherBriefing({place,weather,preview,pending}:{
       ??voices.find(item=>item.lang===locale&&fallback.test(item.name))
       ??voices.find(item=>fallback.test(item.name))
       ??(language==='en'?undefined:voices[0]);
-    if(!preferredVoice&&(language!=='en'||preset?.voiceType==='Female')){
+    if(!preferredVoice&&language!=='en'){
+      void playOffline(rate);
+      return;
+    }
+    if(!preferredVoice&&preset?.voiceType==='Female'){
       setVoiceNotice('No compatible voice is available in this browser.');
       return;
     }
     setVoiceNotice('');
+    const spokenScript=language==='en'?script:briefingPronunciation(script,language,place.name);
+    const utterance=new SpeechSynthesisUtterance(spokenScript);
     if(preferredVoice) utterance.voice=preferredVoice;
     utterance.lang=preferredVoice?.lang??locale;
-    utterance.pitch=preset?.pitch??1;
-    utterance.rate=rate;
+    utterance.pitch=language==='en'?(preset?.pitch??1):1;
+    utterance.rate=language==='en'?rate:rate*.87;
     voice.current=utterance;
     setPlaying(true);
     const finish=(failed:boolean)=>{
@@ -188,15 +240,15 @@ export function WeatherBriefing({place,weather,preview,pending}:{
       <h2 id="briefing-title">{t("Today’s weather briefing")}</h2>
       <p>{script||(pending?t('Loading today’s forecast…'):t('Today’s forecast is unavailable for this location.'))}</p>
       <div className="briefing-controls">
-        {supported&&<button className="briefing-play" type="button" onClick={()=>playing?stop():play(speed)} disabled={!script}>
+        {canPlay&&<button className="briefing-play" type="button" onClick={()=>playing?stop():play(speed)} disabled={!script}>
           {playing?<Square size={14} aria-hidden="true"/>:<Play size={14} aria-hidden="true"/>}
           {playing?t('Stop briefing'):t('Play briefing')}
         </button>}
-        {supported&&<label className="briefing-speed">{t("Speed")}
+        {canPlay&&<label className="briefing-speed">{t("Speed")}
           <select value={speed} onChange={event=>{
             const next=Number(event.target.value);
             setSpeed(next);
-            if(voice.current){stop();play(next);}
+            if(voice.current||fallbackAudio.current){stop();play(next);}
           }}>
             {[.75,1,1.25,1.5,1.75,2].map(rate=><option value={rate} key={rate}>{rate}×</option>)}
           </select>
@@ -222,7 +274,7 @@ export function WeatherBriefing({place,weather,preview,pending}:{
         </details>
         {voiceNotice&&<small role="status">{t(voiceNotice)}</small>}
         {avatarMessage&&<small role="status">{avatarMessage}</small>}
-        {(!supported||audioError)&&script&&<small role="status">{t("Audio is unavailable in this browser.")}</small>}
+        {(!canPlay||audioError)&&script&&<small role="status">{t("Audio is unavailable in this browser.")}</small>}
       </div>
     </div>
   </section>;

@@ -23,7 +23,7 @@ import {api,example,presets,type Air,type Climate,type Insights,type Place,type 
 
 const month = (i:number,language='en') => new Date(2000,i-1,1).toLocaleDateString(language,{month:'short'});
 const weekday = (day:string,language='en') => new Date(day+'T12:00').toLocaleDateString(language,{weekday:'short'});
-const dateLabel = (day:string) => new Date(day+'T12:00').toLocaleDateString('en',{month:'short',day:'numeric'});
+const dateLabel = (day:string,language='en') => new Date(day+'T12:00').toLocaleDateString(language,{month:'short',day:'numeric'});
 const number = (value:number|null|undefined,unit='') => value == null ? '—' : value+unit;
 const signed = (value:number) => (value>0?'+':'')+value.toFixed(1);
 const airBands = [
@@ -125,21 +125,22 @@ const hourlyMetrics = {
 type HourlyMetric = keyof typeof hourlyMetrics;
 
 function HourlyForecast({weather,pending}:{weather:Weather|null;pending:boolean}){
-  const {t}=useWeatherLanguage();
+  const {t,language,copy}=useWeatherLanguage();
   const [metric,setMetric]=useState<HourlyMetric>('temp');
   const [date,setDate]=useState('');
   const first=weather?.daily[0]?.date;
   const selected=weather?.daily.find(day=>day.date===date)?.date??first;
   const {label,unit,color,fill}=hourlyMetrics[metric];
+  const hourFormat=new Intl.DateTimeFormat(language,{hour:'numeric',timeZone:'UTC'});
   const hours=weather?.hourly?.filter(hour=>hour.time.slice(0,10)===selected).map(hour=>{
     const clock=Number(hour.time.slice(11,13));
-    return {...hour,label:(clock%12||12)+(clock<12?' AM':' PM')};
+    return {...hour,label:hourFormat.format(Date.UTC(2000,0,1,clock))};
   });
   return <div className="hourly-view">
     <div className="hourly-toolbar">
       <div className="hourly-metrics" role="group" aria-label="Hourly weather metric">
         {(Object.entries(hourlyMetrics) as [HourlyMetric,(typeof hourlyMetrics)[HourlyMetric]][]).map(([key,option])=>
-          <button key={key} aria-pressed={metric===key} onClick={()=>setMetric(key)}><option.Icon size={14}/>{option.label}</button>)}
+          <button key={key} aria-pressed={metric===key} onClick={()=>setMetric(key)}><option.Icon size={14}/>{t(option.label)}</button>)}
       </div>
     </div>
     {hours?.some(hour=>hour[metric]!=null)?<div className="chart hourly-chart" aria-label={label+' by local hour, '+dateLabel(selected!)}>
@@ -149,17 +150,17 @@ function HourlyForecast({weather,pending}:{weather:Weather|null;pending:boolean}
           <CartesianGrid vertical={false} stroke="#e7eef1" strokeDasharray="4 4"/>
           <XAxis dataKey="label" tick={axis} interval={3} axisLine={false} tickLine={false}/>
           <YAxis tick={axis} unit={metric==='wind'?'':unit} domain={metric==='rain'?[0,100]:metric==='wind'?[0,'auto']:['dataMin - 2','dataMax + 2']} tickCount={4} axisLine={false} tickLine={false}/>
-          <Tooltip contentStyle={tooltip} formatter={value=>[value+unit,label]}/>
+          <Tooltip contentStyle={tooltip} formatter={value=>[value+unit,t(label)]}/>
           <Area type="monotone" dataKey={metric} stroke={color} fill="url(#hourly-fill)" strokeWidth={2.5} animationDuration={300}/>
         </AreaChart>
       </ResponsiveContainer>
     </div>:<div className="empty">{pending?t('Loading hourly weather…'):'Hourly weather is unavailable for this day.'}</div>}
     {weather&&<div className="day-strip" role="group" aria-label="Forecast day">
       {weather.daily.map(day=>{
-        const {Icon,label}=weatherState(day.code);
+        const {Icon,label}=weatherState(day.code,true,copy);
         return <button key={day.date} aria-pressed={selected===day.date} onClick={()=>setDate(day.date)}
-          aria-label={dateLabel(day.date)+', '+label+', high '+number(day.high,'°C')+', low '+number(day.low,'°C')}>
-          <span>{day.date===first?t("Today"):weekday(day.date)}</span><Icon size={20} aria-hidden="true"/>
+          aria-label={dateLabel(day.date,language)+', '+label+', '+t('High temp')+' '+number(day.high,'°C')+', '+t('Low temp')+' '+number(day.low,'°C')}>
+          <span>{day.date===first?t("Today"):weekday(day.date,language)}</span><Icon size={20} aria-hidden="true"/>
           <span className="day-range"><b>{number(day.high,'°')}</b><span>{number(day.low,'°')}</span></span>
         </button>;
       })}
@@ -213,14 +214,17 @@ function AirQualityRank({place}:{place:Place}){
 
 function App(){
   const [language,setLanguage]=useState<WeatherLanguage>(()=>{
-    const saved=localStorage.getItem('ecocast-weather-language');
-    return saved==='hi'||saved==='kn'?saved:'en';
+    try{
+      const saved=localStorage.getItem('ecocast-weather-language');
+      return saved==='hi'||saved==='kn'?saved:'en';
+    }catch{return 'en';}
   });
   const copy=weatherLanguages[language].copy;
   const t=(text:string)=>translate(language,text);
   useEffect(()=>{
     document.documentElement.lang=language;
-    localStorage.setItem('ecocast-weather-language',language);
+    try{localStorage.setItem('ecocast-weather-language',language);}
+    catch{/* The selected language remains available for this visit. */}
   },[language]);
   const [place,setPlace]=useState(presets[0]);
   const [query,setQuery]=useState('');

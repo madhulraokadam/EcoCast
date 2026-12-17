@@ -1,0 +1,212 @@
+import {useEffect,useRef,useState,type CSSProperties} from 'react';
+import {CloudSun,ImagePlus,Play,Square} from 'lucide-react';
+import {weatherState} from './HourlyDetails';
+import type {Place,Weather} from './data';
+
+function forecastScript(place:Place,weather:Weather,preview:boolean){
+  const now=weather.current;
+  const today=weather.daily.find(day=>day.date===now.time.slice(0,10));
+  const city=place.name==='Pinned location'?'the selected map location':place.name;
+  const condition=now.code==null?'':weatherState(now.code,now.day).label.toLowerCase();
+  const current=[now.temp==null?'':Math.round(now.temp)+' degrees Celsius',condition].filter(Boolean);
+  const temperatures=[
+    today?.high==null?'':'a high of '+Math.round(today.high),
+    today?.low==null?'':'a low of '+Math.round(today.low),
+  ].filter(Boolean);
+  return [
+    preview?'Here is a sample forecast for '+city+'.':'Here is today’s forecast for '+city+'.',
+    current.length?'Right now: '+current.join(', ')+'.':'',
+    temperatures.length?'Expect '+temperatures.join(' and ')+' degrees Celsius.':'',
+    today?.rain==null?'':'The chance of precipitation is '+Math.round(today.rain)+' percent.',
+  ].filter(Boolean).join(' ');
+}
+
+const avatarChoices = [
+  {id:'arjun',name:'Arjun',tone:'Warm',voiceType:'Male',pitch:.86,locale:'en-IN',voice:/\b(?:Ravi|Prabhat|Rishi)\b/i},
+  {id:'milo',name:'Milo',tone:'Bright',voiceType:'Female',pitch:1.16,locale:'en-US',voice:/\b(?:Aria|Jenny|Ava|Samantha|Zira|Michelle)\b/i},
+  {id:'nia',name:'Nia',tone:'Lively',voiceType:'Female',pitch:1.32,locale:'en-GB',voice:/\b(?:Sonia|Libby|Serena|Kate)\b/i},
+  {id:'leo',name:'Leo',tone:'Low',voiceType:'Male',pitch:.71,locale:'en-AU',voice:/\b(?:William|Russell|Lee)\b/i},
+];
+
+function CartoonAvatar({id}:{id:string}){
+  return <span className={'cartoon-avatar cartoon-'+id} aria-hidden="true">
+    <i className="cartoon-body"/><i className="cartoon-hair"/><i className="cartoon-face">
+      <i className="cartoon-eyes"/><i className="cartoon-mouth"/>
+    </i><i className="cartoon-fringe"/>
+  </span>;
+}
+
+const avatarKey='ecocast.briefing.avatar';
+const avatarTypes=['image/png','image/jpeg','image/webp'];
+function savedAvatar(){
+  try{return window.localStorage.getItem(avatarKey);}
+  catch{return null;}
+}
+
+export function WeatherBriefing({place,weather,preview,pending}:{
+  place:Place;weather:Weather|null;preview:boolean;pending:boolean;
+}){
+  const [playing,setPlaying]=useState(false);
+  const [avatar,setAvatar]=useState(savedAvatar);
+  const [avatarMessage,setAvatarMessage]=useState('');
+  const preset=avatarChoices.find(choice=>avatar==='preset:'+choice.id);
+  const picker=useRef<HTMLDetailsElement>(null);
+  const selection=useRef(0);
+  const [speed,setSpeed]=useState(1);
+  const [audioError,setAudioError]=useState(false);
+  const [voiceNotice,setVoiceNotice]=useState('');
+  const voice=useRef<SpeechSynthesisUtterance|null>(null);
+  const script=weather?forecastScript(place,weather,preview):'';
+  const supported=typeof window.speechSynthesis!=='undefined'&&typeof window.SpeechSynthesisUtterance!=='undefined';
+
+  useEffect(()=>{
+    setPlaying(false);
+    setAudioError(false);
+    setVoiceNotice('');
+    if(supported) window.speechSynthesis.getVoices();
+    return ()=>{
+      if(voice.current){
+        voice.current=null;
+        window.speechSynthesis.cancel();
+      }
+    };
+  },[script,supported]);
+
+  async function selectAvatar(file:File){
+    const request=++selection.current;
+    setAvatarMessage('');
+    if(!avatarTypes.includes(file.type)||file.size>2*1024*1024){
+      setAvatarMessage('Choose a PNG, JPEG, or WebP image up to 2 MB.');
+      return;
+    }
+    const reader=new FileReader();
+    reader.onload=async()=>{
+      if(typeof reader.result!=='string') return;
+      const image=new Image();
+      image.src=reader.result;
+      try{await image.decode();}
+      catch{if(selection.current===request)setAvatarMessage('This image could not be opened.');return;}
+      if(selection.current!==request) return;
+      applyAvatar(reader.result);
+    };
+    reader.onerror=()=>{if(selection.current===request)setAvatarMessage('This image could not be opened.');};
+    reader.readAsDataURL(file);
+  }
+
+  function applyAvatar(value:string){
+    if(value!==avatar&&voice.current) stop();
+    setAvatar(value);
+    setVoiceNotice('');
+    setAvatarMessage('');
+    try{window.localStorage.setItem(avatarKey,value);}
+    catch{setAvatarMessage('Your avatar selection is available for this visit only.');}
+    if(picker.current) picker.current.open=false;
+  }
+
+  function resetAvatar(){
+    selection.current+=1;
+    if(voice.current) stop();
+    setAvatar(null);
+    setVoiceNotice('');
+    setAvatarMessage('');
+    try{window.localStorage.removeItem(avatarKey);}
+    catch{setAvatarMessage('Browser storage is unavailable.');}
+  }
+
+  function stop(){
+    voice.current=null;
+    window.speechSynthesis.cancel();
+    setPlaying(false);
+  }
+
+  function play(rate:number){
+    if(!supported||!script) return;
+    setAudioError(false);
+    const utterance=new SpeechSynthesisUtterance(script);
+    const locale=preset?.locale??(place.countryCode==='IN'?'en-IN':'en');
+    const englishVoices=window.speechSynthesis.getVoices().filter(item=>/^en(?:[-_]|$)/i.test(item.lang));
+    const maleVoice=/\b(?:Ravi|Ryan|David|Mark|Guy|George|Daniel|Arthur|Alex|Aaron|Fred|Male)\b/i;
+    const femaleVoice=/\b(?:Female|Aria|Jenny|Ava|Samantha|Zira|Michelle|Sonia|Libby|Serena|Kate|Hazel|Veena|Neerja|Natasha|Karen|Moira|Tessa|Emma|Aditi|Joanna|Salli|Ivy|Cortana|Lisa|Susan|Allison|Vani|Heera)\b/i;
+    const fallback=preset?.voiceType==='Female'?femaleVoice:maleVoice;
+    const voicePattern=preset?.voice??fallback;
+    const preferredVoice=englishVoices.find(item=>item.lang===locale&&voicePattern.test(item.name))
+      ??englishVoices.find(item=>voicePattern.test(item.name))
+      ??englishVoices.find(item=>item.lang===locale&&fallback.test(item.name))
+      ??englishVoices.find(item=>fallback.test(item.name));
+    if(preset?.voiceType==='Female'&&!preferredVoice){
+      setVoiceNotice('No compatible female English voice is available in this browser.');
+      return;
+    }
+    setVoiceNotice('');
+    if(preferredVoice) utterance.voice=preferredVoice;
+    utterance.lang=preferredVoice?.lang??locale;
+    utterance.pitch=preset?.pitch??1;
+    utterance.rate=rate;
+    voice.current=utterance;
+    setPlaying(true);
+    const finish=(failed:boolean)=>{
+      if(voice.current!==utterance) return;
+      voice.current=null;
+      setPlaying(false);
+      setAudioError(failed);
+    };
+    utterance.onend=()=>finish(false);
+    utterance.onerror=()=>finish(true);
+    try{window.speechSynthesis.speak(utterance);}
+    catch{finish(true);}
+  }
+
+  return <section className="card weather-briefing" aria-labelledby="briefing-title">
+    <div className={'briefing-stage'+(playing?' is-speaking':'')} aria-hidden="true">
+      <CloudSun className="briefing-sky" size={44} strokeWidth={1.4}/>
+      <div className={'briefing-avatar'+(preset?' briefing-cartoon':'')} style={{'--avatar-tempo':(.79/speed)+'s'} as CSSProperties}>
+        {preset?<CartoonAvatar id={preset.id}/>:<>
+          <img className={avatar?'briefing-custom-avatar':undefined} src={avatar??import.meta.env.BASE_URL+'weather-presenter.png'} alt=""/>
+          {!avatar&&<img className="briefing-mouth-frame" style={{animationDuration:(.79/speed)+'s'}} src={import.meta.env.BASE_URL+'weather-presenter-speaking.png'} alt=""/>}
+        </>}
+      </div>
+      <div className="briefing-wave"><i/><i/><i/><i/><i/></div>
+    </div>
+    <div className="briefing-copy">
+      <h2 id="briefing-title">Today’s weather briefing</h2>
+      <p>{script||(pending?'Loading today’s forecast…':'Today’s forecast is unavailable for this location.')}</p>
+      <div className="briefing-controls">
+        {supported&&<button className="briefing-play" type="button" onClick={()=>playing?stop():play(speed)} disabled={!script}>
+          {playing?<Square size={14} aria-hidden="true"/>:<Play size={14} aria-hidden="true"/>}
+          {playing?'Stop briefing':'Play briefing'}
+        </button>}
+        {supported&&<label className="briefing-speed">Speed
+          <select value={speed} onChange={event=>{
+            const next=Number(event.target.value);
+            setSpeed(next);
+            if(voice.current){stop();play(next);}
+          }}>
+            {[.75,1,1.25,1.5,1.75,2].map(rate=><option value={rate} key={rate}>{rate}×</option>)}
+          </select>
+        </label>}
+        <details className="briefing-picker" ref={picker}>
+          <summary className="briefing-upload"><ImagePlus size={15} aria-hidden="true"/> Choose avatar</summary>
+          <div className="avatar-gallery" role="group" aria-label="Presenter avatars">
+            {avatarChoices.map(choice=><button className="avatar-option" type="button" key={choice.id}
+              aria-pressed={preset?.id===choice.id} onClick={()=>{selection.current+=1;applyAvatar('preset:'+choice.id);}}>
+              <CartoonAvatar id={choice.id}/><b>{choice.name}</b><small>{choice.voiceType} · {choice.tone}</small>
+            </button>)}
+          </div>
+          <div className="avatar-gallery-actions">
+            <label className="briefing-upload">Upload my Bitmoji
+              <input type="file" className="sr-only" accept={avatarTypes.join(',')} onChange={event=>{
+                const file=event.currentTarget.files?.[0];
+                event.currentTarget.value='';
+                if(file) void selectAvatar(file);
+              }}/>
+            </label>
+            {avatar&&<button className="briefing-reset" type="button" onClick={resetAvatar}>Use default</button>}
+          </div>
+        </details>
+        {voiceNotice&&<small role="status">{voiceNotice}</small>}
+        {avatarMessage&&<small role="status">{avatarMessage}</small>}
+        {(!supported||audioError)&&script&&<small role="status">Audio is unavailable in this browser.</small>}
+      </div>
+    </div>
+  </section>;
+}

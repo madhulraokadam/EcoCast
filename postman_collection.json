@@ -1,0 +1,25 @@
+{
+  "info": {
+    "name": "EcoCast REST API",
+    "description": "Start FastAPI on port 8000 before running these requests.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {"key": "baseUrl", "value": "http://127.0.0.1:8000"},
+    {"key": "city", "value": "Bengaluru"},
+    {"key": "lat", "value": "12.9716"},
+    {"key": "lon", "value": "77.5946"}
+  ],
+  "item": [
+    {"name": "Search for a city", "request": {"method": "GET", "url": "{{baseUrl}}/api/v1/location/search?query={{city}}"}},
+    {"name": "Weather forecast and outlook", "request": {"method": "GET", "url": "{{baseUrl}}/api/v1/weather/forecast?lat={{lat}}&lon={{lon}}"}},
+    {"name": "48-hour air quality prediction", "request": {"method": "GET", "url": "{{baseUrl}}/api/v1/aqi/predict?lat={{lat}}&lon={{lon}}&hours=48"}},
+    {"name": "Historical climate trends", "request": {"method": "GET", "url": "{{baseUrl}}/api/v1/climate/trends?lat={{lat}}&lon={{lon}}"}},
+    {"name": "Local recommendations and SDG cards", "request": {
+      "method": "POST",
+      "url": "{{baseUrl}}/api/v1/insights/recommendations",
+      "header": [{"key": "Content-Type", "value": "application/json"}],
+      "body": {"mode": "raw", "raw": "{\n  \"temp\": 34,\n  \"humidity\": 45,\n  \"rain_prob\": 20,\n  \"aqi\": 145,\n  \"temp_anomaly\": 1.2,\n  \"uv\": 8\n}", "options": {"raw": {"language": "json"}}}
+    }}
+  ]
+}

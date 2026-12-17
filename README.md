@@ -66,13 +66,16 @@ In your Supabase project, enable the Email provider under Authentication. Add yo
 local preview origin and public Render URL to the allowed redirect URLs, and set
 the public Render URL as the Site URL for production confirmation emails.
 
-Set these values in `frontend/.env.local` for local development, or in the Render
-service's environment before rebuilding:
+Set these values in the Render service's **Environment** settings, or export
+them before starting FastAPI for local development:
 
 ```dotenv
-VITE_SUPABASE_URL=https://YOUR_PROJECT.supabase.co
-VITE_SUPABASE_PUBLISHABLE_KEY=YOUR_PROJECT_PUBLISHABLE_KEY
+SUPABASE_URL=https://YOUR_PROJECT.supabase.co
+SUPABASE_PUBLISHABLE_KEY=sb_publishable_YOUR_PROJECT_KEY
 ```
 
-Use the browser-safe publishable key. It is included in the frontend build.
-The existing backend Supabase credentials are separate.
+Restart the backend after setting the values. The browser reads the public
+configuration from `/api/v1/auth/config` at runtime. Existing Render runtime
+variables named `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` also work.
+Use the browser-safe publishable key. The existing backend Supabase credentials
+are separate.

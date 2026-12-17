@@ -1,4 +1,6 @@
 const translations: Record<string, [string, string]> = {
+  'Confirm your email using the link Supabase sent, then sign in again.': ['Supabase से आए लिंक से ईमेल की पुष्टि करें, फिर साइन इन करें।', 'Supabase ಕಳುಹಿಸಿದ ಲಿಂಕ್ ಮೂಲಕ ಇಮೇಲ್ ದೃಢೀಕರಿಸಿ, ನಂತರ ಮತ್ತೆ ಸೈನ್ ಇನ್ ಮಾಡಿ.'],
+  'The email or password is incorrect.': ['ईमेल या पासवर्ड गलत है।', 'ಇಮೇಲ್ ಅಥವಾ ಪಾಸ್‌ವರ್ಡ್ ತಪ್ಪಾಗಿದೆ.'],
   'Loading current weather…': ['वर्तमान मौसम लोड हो रहा है…', 'ಪ್ರಸ್ತುತ ಹವಾಮಾನ ಲೋಡ್ ಆಗುತ್ತಿದೆ…'],
   'Current weather unavailable.': ['वर्तमान मौसम उपलब्ध नहीं है।', 'ಪ್ರಸ್ತುತ ಹವಾಮಾನ ಲಭ್ಯವಿಲ್ಲ.'],
   'Arrival in {city}': ['{city} में आगमन', '{city} ಗೆ ಆಗಮನ'],

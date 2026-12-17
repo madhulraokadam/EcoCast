@@ -4,9 +4,10 @@ import os
 from datetime import date, timedelta
 from time import monotonic
 from typing import Annotated
+from urllib.parse import urlsplit
 
 import httpx
-from fastapi import BackgroundTasks, FastAPI, HTTPException, Query
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -29,6 +30,24 @@ ARCHIVE = "https://archive-api.open-meteo.com/v1/archive"
 AIR = "https://air-quality-api.open-meteo.com/v1/air-quality"
 Lat = Annotated[float, Query(ge=-90, le=90)]
 Lon = Annotated[float, Query(ge=-180, le=180)]
+
+
+@app.get(PREFIX + "/auth/config", tags=["Authentication"])
+def auth_config(response: Response):
+    """Provide only the browser-safe Supabase configuration at runtime."""
+    response.headers["Cache-Control"] = "no-store"
+    url = (os.getenv("SUPABASE_URL") or os.getenv("VITE_SUPABASE_URL", "")).strip().rstrip("/")
+    key = (os.getenv("SUPABASE_PUBLISHABLE_KEY") or os.getenv("VITE_SUPABASE_PUBLISHABLE_KEY", "")).strip()
+    try:
+        parsed = urlsplit(url)
+        valid_url = parsed.scheme == "https" and parsed.hostname and not (
+            parsed.username or parsed.password or parsed.path or parsed.query or parsed.fragment
+        )
+    except ValueError:
+        valid_url = False
+    if not valid_url or not key.startswith("sb_publishable_"):
+        return {"configured": False}
+    return {"configured": True, "url": url, "publishableKey": key}
 
 
 async def fetch(url, **params):

@@ -30,7 +30,7 @@ export function WeatherCompare({origin,weather,loading,onSelectOrigin}:{origin:P
     if(same) return;
     const controller=new AbortController();
     const params=new URLSearchParams({lat:String(destination.lat),lon:String(destination.lon)});
-    api<Weather>('/weather/forecast?'+params,{signal:controller.signal})
+    api<Weather>('/weather/forecast?'+params+'&include_outlook=false',{signal:controller.signal})
       .then(data=>{if(!controller.signal.aborted)setForecast(data);})
       .catch(()=>{if(!controller.signal.aborted)setForecastError(true);});
     return ()=>controller.abort();

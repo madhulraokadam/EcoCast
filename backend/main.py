@@ -1,5 +1,6 @@
 """EcoCast REST API."""
 import asyncio
+import logging
 import os
 from datetime import date, timedelta
 from time import monotonic
@@ -28,6 +29,7 @@ PREFIX = "/api/v1"
 FORECAST = "https://api.open-meteo.com/v1/forecast"
 ARCHIVE = "https://archive-api.open-meteo.com/v1/archive"
 AIR = "https://air-quality-api.open-meteo.com/v1/air-quality"
+logger = logging.getLogger(__name__)
 Lat = Annotated[float, Query(ge=-90, le=90)]
 Lon = Annotated[float, Query(ge=-180, le=180)]
 
@@ -51,13 +53,22 @@ def auth_config(response: Response):
 
 
 async def fetch(url, **params):
-    try:
-        async with httpx.AsyncClient(timeout=25) as client:
-            response = await client.get(url, params=params)
-            response.raise_for_status()
-            return response.json()
-    except (httpx.HTTPError, ValueError) as error:
-        raise HTTPException(502, "Open-Meteo data is temporarily unavailable.") from error
+    async with httpx.AsyncClient(timeout=25 if url == ARCHIVE else 10) as client:
+        for attempt in range(2):
+            try:
+                response = await client.get(url, params=params)
+                response.raise_for_status()
+                return response.json()
+            except (httpx.HTTPError, ValueError) as error:
+                status = error.response.status_code if isinstance(error, httpx.HTTPStatusError) else None
+                transient = isinstance(error, httpx.TransportError) or status in (500, 502, 503, 504)
+                if attempt == 0 and transient and url != ARCHIVE:
+                    await asyncio.sleep(0.25)
+                    continue
+                logger.warning("Open-Meteo request failed for %s (%s)", url, status or type(error).__name__)
+                if status == 429:
+                    raise HTTPException(503, "The weather data provider is rate-limiting requests.") from error
+                raise HTTPException(502, "Open-Meteo data is temporarily unavailable.") from error
 
 
 async def archive(lat, lon, start, end):
@@ -76,7 +87,7 @@ async def search(query: Annotated[str, Query(min_length=2, max_length=100)]):
 
 
 @app.get(PREFIX + "/weather/forecast", tags=["Weather"])
-async def weather(lat: Lat, lon: Lon):
+async def weather(lat: Lat, lon: Lon, include_outlook: bool = True):
     data = await fetch(FORECAST, latitude=lat, longitude=lon, timezone="auto", forecast_days=7,
                        current="temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day",
                        hourly=("uv_index,temperature_2m,precipitation_probability,wind_speed_10m,"
@@ -96,13 +107,14 @@ async def weather(lat: Lat, lon: Lon):
               "pressure": "pressure_msl", "code": "weather_code", "day": "is_day"}
     hourly_forecast = [{"time": stamp, **{key: row.get(field) for key, field in fields.items()}}
                        for stamp, row in hourly.items()]
-    first = date.fromisoformat(forecast[0]["date"])
     trend, outlook_error = [], None
-    try:
-        history = await archive(lat, lon, first - timedelta(days=365 * 4), first - timedelta(days=14))
-        trend = await asyncio.to_thread(outlook, history, forecast)
-    except (HTTPException, ValueError, TypeError):
-        outlook_error = "Historical inputs for the 30-day outlook are unavailable."
+    if include_outlook:
+        first = date.fromisoformat(forecast[0]["date"])
+        try:
+            history = await archive(lat, lon, first - timedelta(days=365 * 4), first - timedelta(days=14))
+            trend = await asyncio.to_thread(outlook, history, forecast)
+        except (HTTPException, ValueError, TypeError):
+            outlook_error = "Historical inputs for the 30-day outlook are unavailable."
     return {"timezone": data["timezone"], "current": {"time": current["time"],
             "temp": current["temperature_2m"], "feels": current["apparent_temperature"],
             "humidity": current["relative_humidity_2m"], "wind": current["wind_speed_10m"],

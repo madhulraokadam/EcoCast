@@ -37,6 +37,11 @@ export const example = {
 const base = import.meta.env.VITE_API_BASE ?? '/api/v1';
 export async function api<T>(path:string,options:RequestInit={}):Promise<T>{
   const response = await fetch(base+path,options);
-  if(!response.ok) throw new Error('Data service unavailable');
-  return response.json();
+  const contentType=response.headers.get('content-type')??'';
+  if(!contentType.includes('application/json')){
+    throw new Error('EcoCast API returned a web page or could not be reached. HTTP '+response.status);
+  }
+  const data=await response.json();
+  if(!response.ok) throw new Error(typeof data?.detail==='string'?data.detail:'Data service unavailable. HTTP '+response.status);
+  return data as T;
 }

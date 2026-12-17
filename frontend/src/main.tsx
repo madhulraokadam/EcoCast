@@ -236,18 +236,19 @@ function App(){
   const [climateView,setClimateView]=useState<'temperature'|'rainfall'|'anomaly'>('temperature');
   const [showMap,setShowMap]=useState(false);
   const [weather,setWeather]=useState<Weather|null>(null);
+  const [outlookResult,setOutlookResult]=useState<Pick<Weather,'outlook'|'outlook_error'>|null>(null);
   const [air,setAir]=useState<Air|null>(null);
   const [climate,setClimate]=useState<Climate|null>(null);
   const [insight,setInsight]=useState<Insights|null>(null);
   const [insightStatus,setInsightStatus]=useState<'idle'|'loading'|'error'>('idle');
   const [pending,setPending]=useState(true);
-  const [failures,setFailures]=useState<string[]>([]);
+  const [failures,setFailures]=useState<{name:string;message:string}[]>([]);
   const [attempt,retry]=useState(0);
 
   function select(next:Place){
     setQuery('');setSearchOpen(false);
     if(next.lat===place.lat && next.lon===place.lon) return;
-    setPlace(next);setWeather(null);setAir(null);setClimate(null);setInsight(null);setInsightStatus('idle');
+    setPlace(next);setWeather(null);setOutlookResult(null);setAir(null);setClimate(null);setInsight(null);setInsightStatus('idle');
     setFailures([]);setPending(true);
   }
   function navigate(next:Section){
@@ -292,14 +293,29 @@ function App(){
     const coords='?lat='+place.lat+'&lon='+place.lon;
     const opts={signal:controller.signal};
     setPending(true);setFailures([]);
-    function read<T>(name:string,path:string,save:(data:T)=>void){
-      return api<T>(path+coords,opts).then(data=>{if(!controller.signal.aborted)save(data);})
-        .catch(()=>{if(!controller.signal.aborted)setFailures(current=>[...current,name]);});
+    function read<T>(name:string,path:string,save:(data:T)=>void,query=''){
+      return api<T>(path+coords+query,opts).then(data=>{if(!controller.signal.aborted)save(data);})
+        .catch((error:unknown)=>{
+          if(!controller.signal.aborted){
+            setFailures(current=>[...current,{name,message:error instanceof Error?error.message:'Request failed'}]);
+          }
+        });
     }
-    Promise.all([read('weather','/weather/forecast',setWeather),read('air quality','/aqi/predict',setAir),read('climate','/climate/trends',setClimate)])
+    Promise.all([read('weather','/weather/forecast',setWeather,'&include_outlook=false'),read('air quality','/aqi/predict',setAir),read('climate','/climate/trends',setClimate)])
       .then(()=>{if(!controller.signal.aborted)setPending(false);});
     return ()=>controller.abort();
   },[place,attempt]);
+
+  useEffect(()=>{
+    if(days!==30||outlookResult) return;
+    const controller=new AbortController();
+    api<Weather>('/weather/forecast?lat='+place.lat+'&lon='+place.lon,{signal:controller.signal})
+      .then(result=>{if(!controller.signal.aborted)setOutlookResult(result);})
+      .catch(()=>{
+        if(!controller.signal.aborted)setOutlookResult({outlook:[],outlook_error:'Outlook unavailable.'});
+      });
+    return ()=>controller.abort();
+  },[days,place,outlookResult]);
 
   useEffect(()=>{
     const controller=new AbortController();
@@ -325,7 +341,9 @@ function App(){
   const warm=(current?.temp??0)>33||(a?.aqi??0)>100;
   const appearance=weatherAppearance(current?.code,current?.day,warm);
   const monthly=c?.monthly.map(row=>({...row,label:month(row.month,language)}));
-  const chartDays=days===7?w?.daily.map(row=>({...row,label:weekday(row.date,language)})):w?.outlook.map(row=>({...row,label:dateLabel(row.date)}));
+  const outlook=outlookResult?.outlook??[];
+  const chartDays=days===7?w?.daily.map(row=>({...row,label:weekday(row.date,language)})):
+    outlook.map(row=>({...row,label:dateLabel(row.date,language)}));
   const tipsIcon={sun:Sun,rain:CloudRain,wind:Wind,leaf:Leaf};
   return <WeatherLanguageContext.Provider value={language}><div className={'app '+appearance}>
     {appearance.endsWith('rainy')&&<div className="weather-rain" aria-hidden="true">
@@ -360,6 +378,11 @@ function App(){
       </div>
     </header>
     <main id="overview">
+      {failures.length>0&&<div className="data-notice" role="status">
+        <Activity size={17}/>
+        <span>{failures.map(({name,message})=>name+' — '+message).join(' · ')}</span>
+        {!pending&&<button onClick={()=>retry(v=>v+1)}><RefreshCw size={15}/>{t("Retry live data")}</button>}
+      </div>}
       <div className="intro">
         {page?<div><h1>{t(page.title)}</h1><p>{[place.name,place.country].filter(Boolean).join(', ')}</p></div>:
           <div><h1>{place.name==='Pinned location'?'Weather at the pin':place.name}</h1><p>{place.country}{current?' · '+dateLabel(current.time.slice(0,10)):''}</p></div>}
@@ -405,10 +428,14 @@ function App(){
             <div className="card-head"><div className="heading-icon"><CloudSun size={20}/></div><div><h2>{copy.forecast}</h2><p>{days==='hourly'?t("Hourly conditions in local time"):t("Temperature & precipitation")}</p></div><div className="segmented" aria-label="Forecast range"><button aria-pressed={days==='hourly'} onClick={()=>setDays('hourly')}>{t("Hourly")}</button><button aria-pressed={days===7} onClick={()=>setDays(7)}>{t("7 Days")}</button><button aria-pressed={days===30} onClick={()=>setDays(30)}>{t("30 Days")}</button></div></div>
             {days==='hourly'?<HourlyForecast weather={w} pending={pending}/>:<>
             <div className="legend"><span><i style={{background:'#149fda'}}/>{days===7?t("High temp"):t("Mean temp")}</span>{days===7&&<span><i style={{background:'#73bede'}}/>{t("Low temp")}</span>}<span><i style={{background:'#b8e9f7'}}/>{days===7?t("Rain chance"):t("Precipitation")}</span></div>
-            {chartDays?.length?<div className="chart"><ResponsiveContainer width="100%" height="100%"><ComposedChart data={chartDays} margin={{top:8,left:-15,right:-15,bottom:0}}><CartesianGrid vertical={false} stroke="#e7eef1" strokeDasharray="4 4"/><XAxis dataKey="label" tick={axis} minTickGap={days===30?22:4} axisLine={false} tickLine={false}/><YAxis yAxisId="temp" tick={axis} unit="°" domain={['dataMin - 3','dataMax + 2']} tickCount={5} axisLine={false} tickLine={false}/><YAxis yAxisId="rain" orientation="right" tick={axis} unit={days===7?'%':''} domain={days===7?[0,100]:[0,'auto']} tickCount={5} axisLine={false} tickLine={false}/><Tooltip contentStyle={tooltip} formatter={(value,name)=>[value+(name==='Rain chance'?'%':name==='Precipitation'?' mm':'°C'),name]}/>{days===7?<Bar yAxisId="rain" dataKey="rain" name={t("Rain chance")} fill="#d3eff9" barSize={24} radius={[5,5,0,0]}/>:<Line yAxisId="rain" type="monotone" dataKey="precipitation" name={t("Precipitation")} stroke="#72cce8" strokeWidth={2} dot={false}/>}<Line yAxisId="temp" type="monotone" dataKey={days===7?'high':'temperature'} name={days===7?t("High temp"):t("Mean temp")} stroke="#149fda" strokeWidth={2.7} dot={days===7?{r:3,strokeWidth:2,fill:'white'}:false}/>{days===7&&<Line yAxisId="temp" type="monotone" dataKey="low" name={t("Low temp")} stroke="#73bede" strokeWidth={2} strokeDasharray="5 4" dot={false}/>}</ComposedChart></ResponsiveContainer></div>:<div className="empty">{pending?t("Loading forecast…"):days===30?w?.outlook_error??'Outlook unavailable.':t("Forecast unavailable.")}</div>}
+            {chartDays?.length?<div className="chart"><ResponsiveContainer width="100%" height="100%"><ComposedChart data={chartDays} margin={{top:8,left:-15,right:-15,bottom:0}}><CartesianGrid vertical={false} stroke="#e7eef1" strokeDasharray="4 4"/><XAxis dataKey="label" tick={axis} minTickGap={days===30?22:4} axisLine={false} tickLine={false}/><YAxis yAxisId="temp" tick={axis} unit="°" domain={['dataMin - 3','dataMax + 2']} tickCount={5} axisLine={false} tickLine={false}/><YAxis yAxisId="rain" orientation="right" tick={axis} unit={days===7?'%':''} domain={days===7?[0,100]:[0,'auto']} tickCount={5} axisLine={false} tickLine={false}/><Tooltip contentStyle={tooltip} formatter={(value,name)=>[value+(name==='Rain chance'?'%':name==='Precipitation'?' mm':'°C'),name]}/>{days===7?<Bar yAxisId="rain" dataKey="rain" name={t("Rain chance")} fill="#d3eff9" barSize={24} radius={[5,5,0,0]}/>:<Line yAxisId="rain" type="monotone" dataKey="precipitation" name={t("Precipitation")} stroke="#72cce8" strokeWidth={2} dot={false}/>}<Line yAxisId="temp" type="monotone" dataKey={days===7?'high':'temperature'} name={days===7?t("High temp"):t("Mean temp")} stroke="#149fda" strokeWidth={2.7} dot={days===7?{r:3,strokeWidth:2,fill:'white'}:false}/>{days===7&&<Line yAxisId="temp" type="monotone" dataKey="low" name={t("Low temp")} stroke="#73bede" strokeWidth={2} strokeDasharray="5 4" dot={false}/>}</ComposedChart></ResponsiveContainer></div>:<div className="empty">{pending?t("Loading forecast…"):days===30?(outlookResult?.outlook_error??t('Loading forecast…')):t("Forecast unavailable.")}</div>}
             {days===7&&w&&<div className="day-icons">{w.daily.map(d=>{const {Icon,label}=weatherState(d.code);return <span key={d.date} title={label} aria-label={label}><Icon size={18}/></span>;})}</div>}
-            {days===30&&!!w?.outlook.length&&<p className="chart-note">{preview?'Illustrative outlook':'Days 1–7 use Open-Meteo. Days 8–30 use the seasonal model.'}</p>}
+            {days===30&&outlook.length>0&&<p className="chart-note">Days 1–7 use Open-Meteo. Days 8–30 use the seasonal model.</p>}
             </>}
+            {((days===30&&outlookResult&&!outlook.length)||(days!==30&&failures.some(failure=>failure.name==='weather')))&&
+              <button type="button" className="compare-chip" onClick={()=>days===30?setOutlookResult(null):retry(value=>value+1)}>
+                <RefreshCw size={14}/>{t("Retry live data")}
+              </button>}
             <a className="hourly-details-link" href={pages.hourly.path} onClick={event=>{
               if(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey) return;
               event.preventDefault();navigate('hourly');
@@ -446,7 +473,7 @@ function App(){
       </motion.div></AnimatePresence>
       <WeatherNews key={place.lat+':'+place.lon} place={place}/>
       </>}
-      {(preview||failures.length>0)&&<div className="data-notice" role="status"><Activity size={17}/><span>{preview?(pending?'Showing illustrative Bengaluru data while connecting.':'Showing illustrative Bengaluru data. Live services are unavailable.'):'Unavailable: '+failures.join(', ')+'.'}</span>{!pending&&<button onClick={()=>retry(v=>v+1)}><RefreshCw size={15}/>{t("Retry live data")}</button>}</div>}
+      {preview&&<div className="data-notice" role="status"><Activity size={17}/><span>{pending?'Showing illustrative Bengaluru data while connecting.':'Showing illustrative Bengaluru data. Live services are unavailable.'}</span></div>}
       <footer><div><Leaf size={16}/> EcoCast</div><span>{t("Weather and climate data from")} <a href="https://open-meteo.com/">Open-Meteo</a> · Air quality from CAMS</span><a href="https://sdgs.un.org/goals">UN Sustainable Development Goals <ArrowUpRight size={13}/></a></footer>
     </main>
   </div></WeatherLanguageContext.Provider>;

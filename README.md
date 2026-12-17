@@ -60,6 +60,13 @@ To enable persistent caching, apply `supabase/migrations/202612150001_climate_ca
 
 Extract the deployment ZIP and push the contents of the EcoCast folder to a Git repository so that render.yaml and Dockerfile are at the repository root. In the Render dashboard, choose New > Blueprint and connect that repository. The Blueprint creates one Docker web service for the dashboard and API. Share the service's public onrender.com URL after the deploy finishes. The free service may take a moment to wake up after inactivity.
 
+On another host, build the root Dockerfile and run it as a web service. Keep the
+default container start command and route the public domain to its HTTP port.
+After deploy, open `/healthz` on the public domain for the service health and
+`/api/v1/weather/forecast?lat=12.9716&lon=77.5946&include_outlook=false` for a
+live forecast check. Both should return JSON. If the forecast returns 502 or 503,
+check the service logs for Open-Meteo connection failures or rate limiting.
+
 ### Email and password sign-in
 
 In your Supabase project, enable the Email provider under Authentication. Add your

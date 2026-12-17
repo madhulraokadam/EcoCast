@@ -76,7 +76,8 @@ export function WeatherBriefing({place,weather,preview,pending}:{
   const fallbackAudio=useRef<AudioContext|null>(null);
   const script=weather?forecastScript(place,weather,preview,language):'';
   const supported=typeof window.speechSynthesis!=='undefined'&&typeof window.SpeechSynthesisUtterance!=='undefined';
-  const canPlay=language==='en'?supported:supported||typeof AudioContext!=='undefined';
+  const canPlayOffline=typeof AudioContext!=='undefined';
+  const canPlay=supported||canPlayOffline;
 
   useEffect(()=>{
     setPlaying(false);
@@ -93,7 +94,7 @@ export function WeatherBriefing({place,weather,preview,pending}:{
         fallbackAudio.current=null;
       }
     };
-  },[script,supported]);
+  },[language,place.lat,place.lon,supported]);
 
   async function selectAvatar(file:File){
     const request=++selection.current;
@@ -150,19 +151,22 @@ export function WeatherBriefing({place,weather,preview,pending}:{
   }
 
   async function playOffline(rate:number){
-    if(language==='en'||typeof AudioContext==='undefined'){
+    if(!canPlayOffline){
       setVoiceNotice('No compatible voice is available in this browser.');
       return;
     }
-    const context=new AudioContext();
-    fallbackAudio.current=context;
     setPlaying(true);
     setVoiceNotice('Preparing briefing audio…');
     const variants:Record<string,string>={arjun:'+m2',milo:'+f2',nia:'+f3',leo:'+m3'};
+    let context:AudioContext|undefined;
     try{
+      context=new AudioContext();
+      fallbackAudio.current=context;
       await context.resume();
       const {createBriefingAudio}=await import('./briefingAudio');
-      const buffer=await createBriefingAudio(context,briefingPronunciation(script,language,place.name),language,variants[preset?.id??'arjun'],rate);
+      if(fallbackAudio.current!==context) return;
+      const spokenScript=language==='en'?script:briefingPronunciation(script,language,place.name);
+      const buffer=await createBriefingAudio(context,spokenScript,language,variants[preset?.id??'arjun'],rate);
       if(fallbackAudio.current!==context) return;
       const source=context.createBufferSource();
       source.buffer=buffer;
@@ -171,7 +175,7 @@ export function WeatherBriefing({place,weather,preview,pending}:{
       setVoiceNotice('');
       source.start();
     }catch{
-      if(fallbackAudio.current===context){
+      if(!context||fallbackAudio.current===context){
         stop();
         setAudioError(true);
       }
@@ -196,7 +200,7 @@ export function WeatherBriefing({place,weather,preview,pending}:{
       ??voices.find(item=>item.lang===locale&&fallback.test(item.name))
       ??voices.find(item=>fallback.test(item.name))
       ??(language==='en'?undefined:voices[0]);
-    if(!preferredVoice&&language!=='en'){
+    if(!preferredVoice&&canPlayOffline&&(language!=='en'||!voices.length||preset?.voiceType==='Female')){
       void playOffline(rate);
       return;
     }
@@ -216,6 +220,10 @@ export function WeatherBriefing({place,weather,preview,pending}:{
     const finish=(failed:boolean)=>{
       if(voice.current!==utterance) return;
       voice.current=null;
+      if(failed&&canPlayOffline){
+        void playOffline(rate);
+        return;
+      }
       setPlaying(false);
       setAudioError(failed);
     };
@@ -225,6 +233,7 @@ export function WeatherBriefing({place,weather,preview,pending}:{
     catch{finish(true);}
   }
 
+  const briefingText=script||(pending?t('Loading today’s forecast…'):t('Today’s forecast is unavailable for this location.'));
   return <section className="card weather-briefing" aria-labelledby="briefing-title">
     <div className={'briefing-stage'+(playing?' is-speaking':'')} aria-hidden="true">
       <CloudSun className="briefing-sky" size={44} strokeWidth={1.4}/>
@@ -238,7 +247,7 @@ export function WeatherBriefing({place,weather,preview,pending}:{
     </div>
     <div className="briefing-copy">
       <h2 id="briefing-title">{t("Today’s weather briefing")}</h2>
-      <p>{script||(pending?t('Loading today’s forecast…'):t('Today’s forecast is unavailable for this location.'))}</p>
+      <p>{briefingText}</p>
       <div className="briefing-controls">
         {canPlay&&<button className="briefing-play" type="button" onClick={()=>playing?stop():play(speed)} disabled={!script}>
           {playing?<Square size={14} aria-hidden="true"/>:<Play size={14} aria-hidden="true"/>}

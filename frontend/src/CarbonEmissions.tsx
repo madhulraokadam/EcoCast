@@ -1,3 +1,4 @@
+import {useWeatherLanguage} from './weatherLanguage';
 import {useEffect,useState} from 'react';
 import {ArrowUpRight,Factory} from 'lucide-react';
 import {api,type Place} from './data';
@@ -12,6 +13,7 @@ function tonnes(value:number){
 }
 
 export function CarbonEmissions({place}:{place:Place}){
+  const {t}=useWeatherLanguage();
   const [comparison,setComparison]=useState<Comparison|null>(null);
   const [status,setStatus]=useState<'loading'|'empty'|'error'>('loading');
   const [attempt,retry]=useState(0);
@@ -30,7 +32,7 @@ export function CarbonEmissions({place}:{place:Place}){
   return <section className="card emissions-card" id="emissions" aria-labelledby="emissions-title">
     <div className="card-head">
       <div className="heading-icon green"><Factory size={20}/></div>
-      <div><h2 id="emissions-title">Carbon Emissions</h2><p>Latest published monthly estimates · Climate TRACE</p></div>
+      <div><h2 id="emissions-title">{t("Carbon Emissions")}</h2><p>{t("Latest published monthly estimates · Climate TRACE")}</p></div>
     </div>
     {comparison?<div className="emissions-details">
       {[{label:comparison.area,value:comparison.cityTonnes},{label:comparison.country,value:comparison.countryTonnes}].map(item=>{
@@ -38,10 +40,10 @@ export function CarbonEmissions({place}:{place:Place}){
         return <div key={item.label}><h3>{item.label}</h3><strong>{amount}</strong> <span>{unit}</span></div>;
       })}
       <div><p>{month.format(new Date(comparison.period+'-01T00:00:00Z'))}{percent!==null?' · Urban area equals '+(percent>0&&percent<.01?'<0.01':format.format(percent))+'% of the national estimate':''}</p>
-      <p>Excludes forestry and land use.</p></div>
+      <p>{t("Excludes forestry and land use.")}</p></div>
     </div>:<div className="emissions-status" role="status">
-      {pinned?'Search for a city to compare its urban area with its country.':status==='error'?<>Emissions estimates are temporarily unavailable. <button onClick={()=>{setStatus('loading');retry(value=>value+1);}}>Retry</button></>:status==='empty'?'No matching urban area and country estimates were found.':'Checking for the latest common reporting month…'}
+      {pinned?'Search for a city to compare its urban area with its country.':status==='error'?<>{t("Emissions estimates are temporarily unavailable.")} <button onClick={()=>{setStatus('loading');retry(value=>value+1);}}>{t("Retry")}</button></>:status==='empty'?'No matching urban area and country estimates were found.':'Checking for the latest common reporting month…'}
     </div>}
-    <a className="emissions-source" href="https://climatetrace.org/data" target="_blank" rel="noopener noreferrer">Climate TRACE data <ArrowUpRight size={14}/></a>
+    <a className="emissions-source" href="https://climatetrace.org/data" target="_blank" rel="noopener noreferrer">{t("Climate TRACE data")} <ArrowUpRight size={14}/></a>
   </section>;
 }

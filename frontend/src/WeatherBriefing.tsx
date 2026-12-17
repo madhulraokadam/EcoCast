@@ -1,11 +1,26 @@
+import {useWeatherLanguage,weatherLanguages,type WeatherLanguage} from './weatherLanguage';
 import {useEffect,useRef,useState,type CSSProperties} from 'react';
 import {CloudSun,ImagePlus,Play,Square} from 'lucide-react';
 import {weatherState} from './HourlyDetails';
 import type {Place,Weather} from './data';
 
-function forecastScript(place:Place,weather:Weather,preview:boolean){
+function forecastScript(place:Place,weather:Weather,preview:boolean,language:WeatherLanguage){
   const now=weather.current;
   const today=weather.daily.find(day=>day.date===now.time.slice(0,10));
+  if(language!=='en'){
+    const hindi=language==='hi';
+    const city=place.name==='Pinned location'?(hindi?'मानचित्र पर चुना गया स्थान':'ನಕ್ಷೆಯಲ್ಲಿ ಆಯ್ದ ಸ್ಥಳ'):place.name;
+    const condition=now.code==null?'':weatherState(now.code,now.day,weatherLanguages[language].copy).label;
+    const temperature=now.temp==null?'':(hindi?`तापमान ${Math.round(now.temp)} डिग्री सेल्सियस।`:`ತಾಪಮಾನ ${Math.round(now.temp)} ಡಿಗ್ರಿ ಸೆಲ್ಸಿಯಸ್.`);
+    const rain=today?.rain==null?'':(hindi?`बारिश की संभावना ${Math.round(today.rain)} प्रतिशत है।`:`ಮಳೆಯ ಸಾಧ್ಯತೆ ಶೇಕಡಾ ${Math.round(today.rain)}.`);
+    const range=today?.high==null||today.low==null?'':(hindi
+      ?`अधिकतम ${Math.round(today.high)} और न्यूनतम ${Math.round(today.low)} डिग्री सेल्सियस।`
+      :`ಗರಿಷ್ಠ ${Math.round(today.high)} ಮತ್ತು ಕನಿಷ್ಠ ${Math.round(today.low)} ಡಿಗ್ರಿ ಸೆಲ್ಸಿಯಸ್.`);
+    const intro=hindi
+      ?`${city} के लिए ${preview?'नमूना':'आज का'} मौसम पूर्वानुमान।`
+      :`${city} ಸ್ಥಳದ ${preview?'ಮಾದರಿ':'ಇಂದಿನ'} ಹವಾಮಾನ ಮುನ್ಸೂಚನೆ.`;
+    return [intro,condition&&condition+(hindi?'।':'.'),temperature,range,rain].filter(Boolean).join(' ');
+  }
   const city=place.name==='Pinned location'?'the selected map location':place.name;
   const condition=now.code==null?'':weatherState(now.code,now.day).label.toLowerCase();
   const current=[now.temp==null?'':Math.round(now.temp)+' degrees Celsius',condition].filter(Boolean);
@@ -46,6 +61,7 @@ function savedAvatar(){
 export function WeatherBriefing({place,weather,preview,pending}:{
   place:Place;weather:Weather|null;preview:boolean;pending:boolean;
 }){
+  const {t,language}=useWeatherLanguage();
   const [playing,setPlaying]=useState(false);
   const [avatar,setAvatar]=useState(savedAvatar);
   const [avatarMessage,setAvatarMessage]=useState('');
@@ -56,7 +72,7 @@ export function WeatherBriefing({place,weather,preview,pending}:{
   const [audioError,setAudioError]=useState(false);
   const [voiceNotice,setVoiceNotice]=useState('');
   const voice=useRef<SpeechSynthesisUtterance|null>(null);
-  const script=weather?forecastScript(place,weather,preview):'';
+  const script=weather?forecastScript(place,weather,preview,language):'';
   const supported=typeof window.speechSynthesis!=='undefined'&&typeof window.SpeechSynthesisUtterance!=='undefined';
 
   useEffect(()=>{
@@ -123,18 +139,19 @@ export function WeatherBriefing({place,weather,preview,pending}:{
     if(!supported||!script) return;
     setAudioError(false);
     const utterance=new SpeechSynthesisUtterance(script);
-    const locale=preset?.locale??(place.countryCode==='IN'?'en-IN':'en');
-    const englishVoices=window.speechSynthesis.getVoices().filter(item=>/^en(?:[-_]|$)/i.test(item.lang));
+    const locale=language==='en'?(preset?.locale??(place.countryCode==='IN'?'en-IN':'en')):language+'-IN';
+    const voices=window.speechSynthesis.getVoices().filter(item=>item.lang.toLowerCase().split(/[-_]/)[0]===language);
     const maleVoice=/\b(?:Ravi|Ryan|David|Mark|Guy|George|Daniel|Arthur|Alex|Aaron|Fred|Male)\b/i;
     const femaleVoice=/\b(?:Female|Aria|Jenny|Ava|Samantha|Zira|Michelle|Sonia|Libby|Serena|Kate|Hazel|Veena|Neerja|Natasha|Karen|Moira|Tessa|Emma|Aditi|Joanna|Salli|Ivy|Cortana|Lisa|Susan|Allison|Vani|Heera)\b/i;
     const fallback=preset?.voiceType==='Female'?femaleVoice:maleVoice;
     const voicePattern=preset?.voice??fallback;
-    const preferredVoice=englishVoices.find(item=>item.lang===locale&&voicePattern.test(item.name))
-      ??englishVoices.find(item=>voicePattern.test(item.name))
-      ??englishVoices.find(item=>item.lang===locale&&fallback.test(item.name))
-      ??englishVoices.find(item=>fallback.test(item.name));
-    if(preset?.voiceType==='Female'&&!preferredVoice){
-      setVoiceNotice('No compatible female English voice is available in this browser.');
+    const preferredVoice=voices.find(item=>item.lang===locale&&voicePattern.test(item.name))
+      ??voices.find(item=>voicePattern.test(item.name))
+      ??voices.find(item=>item.lang===locale&&fallback.test(item.name))
+      ??voices.find(item=>fallback.test(item.name))
+      ??(language==='en'?undefined:voices[0]);
+    if(!preferredVoice&&(language!=='en'||preset?.voiceType==='Female')){
+      setVoiceNotice('No compatible voice is available in this browser.');
       return;
     }
     setVoiceNotice('');
@@ -168,14 +185,14 @@ export function WeatherBriefing({place,weather,preview,pending}:{
       <div className="briefing-wave"><i/><i/><i/><i/><i/></div>
     </div>
     <div className="briefing-copy">
-      <h2 id="briefing-title">Today’s weather briefing</h2>
-      <p>{script||(pending?'Loading today’s forecast…':'Today’s forecast is unavailable for this location.')}</p>
+      <h2 id="briefing-title">{t("Today’s weather briefing")}</h2>
+      <p>{script||(pending?t('Loading today’s forecast…'):t('Today’s forecast is unavailable for this location.'))}</p>
       <div className="briefing-controls">
         {supported&&<button className="briefing-play" type="button" onClick={()=>playing?stop():play(speed)} disabled={!script}>
           {playing?<Square size={14} aria-hidden="true"/>:<Play size={14} aria-hidden="true"/>}
-          {playing?'Stop briefing':'Play briefing'}
+          {playing?t('Stop briefing'):t('Play briefing')}
         </button>}
-        {supported&&<label className="briefing-speed">Speed
+        {supported&&<label className="briefing-speed">{t("Speed")}
           <select value={speed} onChange={event=>{
             const next=Number(event.target.value);
             setSpeed(next);
@@ -185,7 +202,7 @@ export function WeatherBriefing({place,weather,preview,pending}:{
           </select>
         </label>}
         <details className="briefing-picker" ref={picker}>
-          <summary className="briefing-upload"><ImagePlus size={15} aria-hidden="true"/> Choose avatar</summary>
+          <summary className="briefing-upload"><ImagePlus size={15} aria-hidden="true"/>{t("Choose avatar")}</summary>
           <div className="avatar-gallery" role="group" aria-label="Presenter avatars">
             {avatarChoices.map(choice=><button className="avatar-option" type="button" key={choice.id}
               aria-pressed={preset?.id===choice.id} onClick={()=>{selection.current+=1;applyAvatar('preset:'+choice.id);}}>
@@ -200,12 +217,12 @@ export function WeatherBriefing({place,weather,preview,pending}:{
                 if(file) void selectAvatar(file);
               }}/>
             </label>
-            {avatar&&<button className="briefing-reset" type="button" onClick={resetAvatar}>Use default</button>}
+            {avatar&&<button className="briefing-reset" type="button" onClick={resetAvatar}>{t("Use default")}</button>}
           </div>
         </details>
-        {voiceNotice&&<small role="status">{voiceNotice}</small>}
+        {voiceNotice&&<small role="status">{t(voiceNotice)}</small>}
         {avatarMessage&&<small role="status">{avatarMessage}</small>}
-        {(!supported||audioError)&&script&&<small role="status">Audio is unavailable in this browser.</small>}
+        {(!supported||audioError)&&script&&<small role="status">{t("Audio is unavailable in this browser.")}</small>}
       </div>
     </div>
   </section>;

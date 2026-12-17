@@ -59,3 +59,20 @@ To enable persistent caching, apply `supabase/migrations/202612150001_climate_ca
 ## Deploy on Render
 
 Extract the deployment ZIP and push the contents of the EcoCast folder to a Git repository so that render.yaml and Dockerfile are at the repository root. In the Render dashboard, choose New > Blueprint and connect that repository. The Blueprint creates one Docker web service for the dashboard and API. Share the service's public onrender.com URL after the deploy finishes. The free service may take a moment to wake up after inactivity.
+
+### Email and password sign-in
+
+In your Supabase project, enable the Email provider under Authentication. Add your
+local preview origin and public Render URL to the allowed redirect URLs, and set
+the public Render URL as the Site URL for production confirmation emails.
+
+Set these values in `frontend/.env.local` for local development, or in the Render
+service's environment before rebuilding:
+
+```dotenv
+VITE_SUPABASE_URL=https://YOUR_PROJECT.supabase.co
+VITE_SUPABASE_PUBLISHABLE_KEY=YOUR_PROJECT_PUBLISHABLE_KEY
+```
+
+Use the browser-safe publishable key. It is included in the frontend build.
+The existing backend Supabase credentials are separate.

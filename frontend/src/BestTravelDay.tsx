@@ -1,3 +1,4 @@
+import {useWeatherLanguage} from './weatherLanguage';
 import {useEffect,useState} from 'react';
 import {CalendarCheck} from 'lucide-react';
 import {api,type Air,type Place,type Weather} from './data';
@@ -27,6 +28,7 @@ function daytimeAQI(air:Air|null,timezone:string){
 export function BestTravelDay({destination,days,timezone,onChoose}:{
   destination:Place;days:Day[];timezone:string;onChoose:(date:string)=>void;
 }){
+  const {t}=useWeatherLanguage();
   const [start,setStart]=useState('');
   const [end,setEnd]=useState('');
   const [priority,setPriority]=useState<Priority>('rain');
@@ -63,16 +65,16 @@ export function BestTravelDay({destination,days,timezone,onChoose}:{
 
   return <section className="card best-trip" aria-labelledby="best-trip-title">
     <div className="card-head"><div className="heading-icon green"><CalendarCheck size={20}/></div>
-      <div><h2 id="best-trip-title">Find the best day to travel</h2><p>Compare possible arrival days in {destination.name}.</p></div>
+      <div><h2 id="best-trip-title">{t("Find the best day to travel")}</h2><p>Compare possible arrival days in {destination.name}.</p></div>
     </div>
     {first&&last?<><div className="best-trip-controls">
-      <label>Earliest arrival<select value={first.date} onChange={event=>setStart(event.target.value)}>
+      <label>{t("Earliest arrival")}<select value={first.date} onChange={event=>setStart(event.target.value)}>
         {days.map(day=><option key={day.date} value={day.date}>{display(day.date)}</option>)}
       </select></label>
-      <label>Latest arrival<select value={last.date} onChange={event=>setEnd(event.target.value)}>
+      <label>{t("Latest arrival")}<select value={last.date} onChange={event=>setEnd(event.target.value)}>
         {ends.map(day=><option key={day.date} value={day.date}>{display(day.date)}</option>)}
       </select></label>
-      <label>Prioritize<select value={priority} onChange={event=>{setPriority(event.target.value as Priority);setFailed(false);}}>
+      <label>{t("Prioritize")}<select value={priority} onChange={event=>{setPriority(event.target.value as Priority);setFailed(false);}}>
         {Object.entries(priorities).map(([value,label])=><option key={value} value={value}>{label}</option>)}
       </select></label>
     </div>
@@ -80,9 +82,9 @@ export function BestTravelDay({destination,days,timezone,onChoose}:{
     {priority==='air'&&<p className="compare-note">Uses the 48-hour AQI outlook. A day needs at least 8 readings between 8 AM and 8 PM local time.</p>}
     {ranked.length?<ol className="best-trip-results">
       {ranked.map(({day,detail},index)=><li key={day.date}><div><b>{display(day.date)}{index===0?' · Best match':''}</b><span>{detail}</span></div>
-        <button className="compare-chip" onClick={()=>onChoose(day.date)} aria-label={'Use '+display(day.date)+' as arrival date'}>Use date</button>
+        <button className="compare-chip" onClick={()=>onChoose(day.date)} aria-label={'Use '+display(day.date)+' as arrival date'}>{t("Use date")}</button>
       </li>)}
     </ol>:<p className="compare-note" role="status">{priority==='air'&&!air&&!failed?'Loading the destination AQI outlook…':'There isn’t enough forecast data to rank these dates for this priority.'}</p>}
-    </>:<p className="compare-note">Available arrival days will appear once the destination forecast loads.</p>}
+    </>:<p className="compare-note">{t("Available arrival days will appear once the destination forecast loads.")}</p>}
   </section>;
 }

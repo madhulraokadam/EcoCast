@@ -1,3 +1,4 @@
+import {useWeatherLanguage} from './weatherLanguage';
 import {useEffect,useState} from 'react';
 import {ArrowLeftRight,ArrowRight,CloudSun,Luggage,MapPin,Search} from 'lucide-react';
 import {api,type Place,type Weather} from './data';
@@ -6,11 +7,12 @@ import {weatherState} from './HourlyDetails';
 import {tripPackingSuggestions} from './packingSuggestions';
 
 const srinagar:Place={name:'Srinagar',region:'Jammu and Kashmir',country:'India',lat:34.0837,lon:74.7973};
-const calendar=new Intl.DateTimeFormat(undefined,{weekday:'short',month:'short',day:'numeric',timeZone:'UTC'});
-const displayDate=(date:string)=>calendar.format(new Date(date+'T12:00:00Z'));
 const format=(value:number|null|undefined,unit:string)=>value==null?'—':Math.round(value)+unit;
 
 export function WeatherCompare({origin,weather,loading,onSelectOrigin}:{origin:Place;weather:Weather|null;loading:boolean;onSelectOrigin:(place:Place)=>void}){
+  const {t,copy,language}=useWeatherLanguage();
+  const calendar=new Intl.DateTimeFormat(language,{weekday:'short',month:'short',day:'numeric',timeZone:'UTC'});
+  const displayDate=(date:string)=>calendar.format(new Date(date+'T12:00:00Z'));
   const [destination,setDestination]=useState(srinagar);
   const [departureDate,setDepartureDate]=useState('');
   const [arrivalDate,setArrivalDate]=useState('');
@@ -62,7 +64,7 @@ export function WeatherCompare({origin,weather,loading,onSelectOrigin}:{origin:P
   const laterDays=arrivalDays.filter(day=>arrival&&day.date>arrival.date);
   const lastDay=laterDays.find(day=>day.date===stayThrough)??arrival;
   const stay=arrival&&lastDay?arrivalDays.filter(day=>day.date>=arrival.date&&day.date<=lastDay.date):[];
-  const packing=tripPackingSuggestions(stay);
+  const packing=tripPackingSuggestions(stay,t);
   const originDeparture=departure?left.get(departure.date):undefined;
   const difference=arrival?.high!=null&&originDeparture?.high!=null
     ?Math.round(arrival.high-originDeparture.high):null;
@@ -74,13 +76,12 @@ export function WeatherCompare({origin,weather,loading,onSelectOrigin}:{origin:P
   const places=[{place:origin,data:weather,pending:loading},{place:destination,data:travelForecast,pending:same?loading:!forecastError}];
   return <section aria-label="Weather comparison">
     <div className="card compare-picker">
-      <label htmlFor="compare-search">Destination city</label>
+      <label htmlFor="compare-search">{t("Destination city")}</label>
       <form onSubmit={event=>{event.preventDefault();if(results[0])choose(results[0]);}}>
-        <Search size={17}/><input id="compare-search" value={query} placeholder="Search for a destination"
+        <Search size={17}/><input id="compare-search" value={query} placeholder={t("Search for a destination")}
           onChange={event=>{const next=event.target.value;setQuery(next);setResults([]);setStatus(next.trim().length>=2?'Searching…':'');}}/>
       </form>
-      <button type="button" className="compare-chip" onClick={()=>choose(srinagar)}>Srinagar, Kashmir</button>
-      <button type="button" className="compare-chip compare-swap" disabled={same} onClick={swapCities}><ArrowLeftRight size={15} aria-hidden="true"/> Swap cities</button>
+      <button type="button" className="compare-chip compare-swap" disabled={same} onClick={swapCities}><ArrowLeftRight size={15} aria-hidden="true"/>{t("Swap cities")}</button>
       {query.trim().length>=2&&<div className="compare-results">
         {status&&<p role="status">{status}</p>}
         {results.map(place=><button type="button" key={place.lat+':'+place.lon} onClick={()=>choose(place)}>
@@ -92,23 +93,23 @@ export function WeatherCompare({origin,weather,loading,onSelectOrigin}:{origin:P
     <div className="compare-grid">
       {places.map(({place,data,pending},index)=>{
         const now=data?.current;
-        const condition=now?weatherState(now.code,now.day):null;
+        const condition=now?weatherState(now.code,now.day,copy):null;
         return <section className="card compare-city" key={index}>
           <div className="card-head"><div className="heading-icon"><CloudSun size={20}/></div><div>
-            <h2>{place.name}</h2><p>{index===0?'Starting point':'Destination'}{place.region?' · '+place.region:''}</p>
+            <h2>{place.name}</h2><p>{index===0?t("Starting point"):t("Destination")}{place.region?' · '+place.region:''}</p>
           </div></div>
           {now?<div className="compare-current">{condition&&<condition.Icon size={27}/>}<strong>{format(now.temp,'°C')}</strong><span>{condition?.label}</span></div>
-            :<p className="compare-note" role="status">{pending?'Loading current weather…':'Current weather unavailable.'}</p>}
-          {index===1&&!same&&forecastError&&<button className="compare-chip" onClick={()=>{setForecastError(false);retry(value=>value+1);}}>Retry destination</button>}
+            :<p className="compare-note" role="status">{pending?t('Loading current weather…'):t('Current weather unavailable.')}</p>}
+          {index===1&&!same&&forecastError&&<button className="compare-chip" onClick={()=>{setForecastError(false);retry(value=>value+1);}}>{t("Retry destination")}</button>}
         </section>;
       })}
     </div>
 
     {arrival&&<section className="card trip-summary" aria-label="Trip weather summary">
-      <div><small>Arrival in {destination.name}</small><b>{displayDate(arrival.date)} · {weatherState(arrival.code).label}</b></div>
-      {difference!==null&&<div><small>Arrival high vs. departure high</small>
+      <div><small>{t('Arrival in {city}').replace('{city}',destination.name)}</small><b>{displayDate(arrival.date)} · {weatherState(arrival.code,true,copy).label}</b></div>
+      {difference!==null&&<div><small>{t("Arrival high vs. departure high")}</small>
         <b>{difference===0?'Same temperature':Math.abs(difference)+'°C '+(difference>0?'warmer':'cooler')}</b></div>}
-      {arrival.rain!=null&&<div><small>Precipitation chance on arrival</small><b>{format(arrival.rain,'%')}</b></div>}
+      {arrival.rain!=null&&<div><small>{t("Precipitation chance on arrival")}</small><b>{format(arrival.rain,'%')}</b></div>}
     </section>}
 
     <BestTravelDay key={destination.lat+':'+destination.lon}
@@ -118,57 +119,57 @@ export function WeatherCompare({origin,weather,loading,onSelectOrigin}:{origin:P
     <section className="card packing-card" aria-labelledby="packing-title">
       <div className="card-head">
         <div className="heading-icon green"><Luggage size={20}/></div>
-        <div><h2 id="packing-title">What to pack</h2><p>Based on the forecast for {destination.name}</p></div>
+        <div><h2 id="packing-title">{t("What to pack")}</h2><p>{t('Based on the forecast for {city}').replace('{city}',destination.name)}</p></div>
       </div>
       <div className="trip-dates">
-        <label>Departure from {origin.name}
+        <label>{t('Departure from {city}').replace('{city}',origin.name)}
           <select value={departure?.date??''} disabled={!departure} onChange={event=>setDepartureDate(event.target.value)}>
-            {!departure&&<option value="">No dates available</option>}
+            {!departure&&<option value="">{t("No dates available")}</option>}
             {departureDays.map(day=><option value={day.date} key={day.date}>{displayDate(day.date)}</option>)}
           </select>
         </label>
-        <label>Arrival in {destination.name}
+        <label>{t('Arrival in {city}').replace('{city}',destination.name)}
           <select value={arrival?.date??''} disabled={!arrival} onChange={event=>setArrivalDate(event.target.value)}>
-            {!arrival&&<option value="">No dates available</option>}
+            {!arrival&&<option value="">{t("No dates available")}</option>}
             {arrivalDays.map(day=><option value={day.date} key={day.date}>{displayDate(day.date)}</option>)}
           </select>
         </label>
-        <label>Stay through
+        <label>{t("Stay through")}
           <select value={lastDay?.date===arrival?.date?'':lastDay?.date??''} disabled={!laterDays.length} onChange={event=>setStayThrough(event.target.value)}>
-            <option value="">Arrival day only</option>
+            <option value="">{t("Arrival day only")}</option>
             {laterDays.map(day=><option value={day.date} key={day.date}>{displayDate(day.date)}</option>)}
           </select>
         </label>
       </div>
-      <p className="compare-note">Dates are limited to available forecasts.</p>
+      <p className="compare-note">{t("Dates are limited to available forecasts.")}</p>
       <div aria-live="polite">
-        {originDeparture&&<p className="packing-conditions">Departure · {weatherState(originDeparture.code).label} · {format(originDeparture.low,'°C')} / {format(originDeparture.high,'°C')}</p>}
+        {originDeparture&&<p className="packing-conditions">Departure · {weatherState(originDeparture.code,true,copy).label} · {format(originDeparture.low,'°C')} / {format(originDeparture.high,'°C')}</p>}
         {arrival&&lastDay?<>
           <p className="packing-conditions">{destination.name} · {displayDate(arrival.date)}{lastDay.date!==arrival.date?' – '+displayDate(lastDay.date):''}</p>
-          {packing.length?<ul className="packing-items">{packing.map(({item,reason,date})=><li key={item}><b>{item}</b><span>{reason} · {displayDate(date)}</span></li>)}</ul>
+          {packing.length?<ul className="packing-items">{packing.map(({item,reason,date})=><li key={item}><b>{t(item)}</b><span>{reason} · {displayDate(date)}</span></li>)}</ul>
             :<p className="compare-note">{stay.some(day=>day.low==null||day.high==null||day.rain==null)?'Some forecast details are missing.':'The forecast doesn’t call for extra cold, heat, or rain gear.'}</p>}
-        </>:<p className="compare-note">{places[1].pending?'Loading the destination forecast…':'Packing suggestions require a destination forecast.'}</p>}
+        </>:<p className="compare-note">{places[1].pending?t('Loading the destination forecast…'):t('Packing suggestions require a destination forecast.')}</p>}
       </div>
     </section>
 
     <section className="card compare-table">
-      <h2>Daily forecast comparison</h2>
-      <p>High and low temperatures and rain chance, aligned by each city’s local date.</p>
+      <h2>{t("Daily forecast comparison")}</h2>
+      <p>{t("High and low temperatures and rain chance, aligned by each city’s local date.")}</p>
       {dates.length?<div className="compare-table-scroll" tabIndex={0} role="region" aria-label="Scrollable forecast comparison">
-        <table><thead><tr><th scope="col">Date</th><th scope="col">{origin.name}</th><th scope="col">{destination.name}</th></tr></thead>
+        <table><thead><tr><th scope="col">{t("Date")}</th><th scope="col">{origin.name}</th><th scope="col">{destination.name}</th></tr></thead>
           <tbody>{dates.map(date=><tr key={date} className={stay.some(day=>day.date===date)?'compare-travel-day':undefined}>
-            <th scope="row">{displayDate(date)}{date===departure?.date&&<small className="trip-date-tag">Departure</small>}{date===arrival?.date&&<small className="trip-date-tag">Arrival</small>}</th>
+            <th scope="row">{displayDate(date)}{date===departure?.date&&<small className="trip-date-tag">{t("Departure")}</small>}{date===arrival?.date&&<small className="trip-date-tag">{t("Arrival")}</small>}</th>
             {[left.get(date),right.get(date)].map((day,index)=>{
-              const condition=day?weatherState(day.code):null;
+              const condition=day?weatherState(day.code,true,copy):null;
               return <td key={index}>{day?<div className="compare-day">
                 {condition&&<condition.Icon size={17} aria-label={condition.label}/>}
                 <strong>{format(day.high,'°')} / {format(day.low,'°')}</strong>
                 <span>{day.rain==null?'Rain chance unavailable':format(day.rain,'%')+' rain'}</span>
-              </div>:<span className="compare-note">Unavailable</span>}</td>;
+              </div>:<span className="compare-note">{t("Unavailable")}</span>}</td>;
             })}
           </tr>)}</tbody>
         </table>
-      </div>:<p className="compare-note" role="status">{loading||(!forecastError&&!forecast&&!same)?'Loading forecasts…':'Daily forecasts unavailable.'}</p>}
+      </div>:<p className="compare-note" role="status">{loading||(!forecastError&&!forecast&&!same)?t('Loading forecasts…'):t('Daily forecasts unavailable.')}</p>}
     </section>
     </div>
   </section>;

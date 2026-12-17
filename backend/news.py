@@ -1,6 +1,7 @@
 """Recent weather headlines from the Google News search feed."""
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
+from typing import Literal
 from xml.etree import ElementTree
 
 import httpx
@@ -10,14 +11,19 @@ router = APIRouter(prefix="/api/v1/news", tags=["News"])
 
 
 @router.get("/weather")
-async def weather_news(location: str = Query(default="", max_length=160)):
+async def weather_news(location: str = Query(default="", max_length=160), language: Literal["en", "hi", "kn"] = "en"):
     place = location.replace('"', "").strip()
-    query = f'"{place}" weather when:7d' if place else "weather when:7d"
+    weather_term, locale, country, edition = {
+        "en": ("weather", "en-US", "US", "US:en"),
+        "hi": ("मौसम", "hi", "IN", "IN:hi"),
+        "kn": ("ಹವಾಮಾನ", "kn", "IN", "IN:kn"),
+    }[language]
+    query = f'"{place}" {weather_term} when:7d' if place else f"{weather_term} when:7d"
     try:
         async with httpx.AsyncClient(timeout=10) as client:
             response = await client.get(
                 "https://news.google.com/rss/search",
-                params={"q": query, "hl": "en-US", "gl": "US", "ceid": "US:en"},
+                params={"q": query, "hl": locale, "gl": country, "ceid": edition},
             )
             response.raise_for_status()
         root = ElementTree.fromstring(response.content)
